@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/aidless/effective-context-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/aidless/effective-context-lab/actions/workflows/ci.yml)
 
-> **English TL;DR**: A measurement lab for the gap between a model's claimed and actually effective context window, using reproducible NIAH probes covering six RULER-style tasks (single/multi-needle retrieval, multi-choice, variable tracking, aggregation, multi-doc QA) against OpenAI-compatible endpoints. Run `python3 scripts/run_benchmark.py`; 50 tests cover probes, scoring, the runner, and the plotting loader. On the one model measured (deepseek-v4.1-flash, claimed 1M), all six tasks were fully correct within 1M and no decay was observed — a single-model boundary.
+> **English TL;DR**: A measurement lab for the gap between a model's claimed and actually effective context window, using reproducible NIAH probes covering six RULER-style tasks (single/multi-needle retrieval, multi-choice, variable tracking, aggregation, multi-doc QA) against OpenAI-compatible endpoints. Run `python3 scripts/run_benchmark.py`; 55 tests cover probes, scoring, the runner, and the plotting loader. On the one model measured (deepseek-v4.1-flash, claimed 1M), all six tasks were fully correct within 1M and no decay was observed — a single-model boundary.
 
 > 实测「模型声称的上下文窗口」与「实际有效窗口」的差距，用可复现的 NIAH（Needle In A Haystack）探针。
 
@@ -90,8 +90,8 @@ python3 scripts/run_benchmark.py \
 python3 -m pytest tests/ -q
 ```
 
-**50 项测试全绿**（RED→GREEN 纪律：每条断言先注入违规验证能红，再验证合规通过）。
-分文件：test_clients 5 + test_probes 26 + test_runner 6 + test_scoring 13 + test_plot_results 4 = 50。
+**55 项测试全绿**（RED→GREEN 纪律：每条断言先注入违规验证能红，再验证合规通过）。
+分文件：test_clients 5 + test_probes 26 + test_runner 7 + test_scoring 13 + test_plot_results 4 = 55。
 
 ### 可视化
 
@@ -115,7 +115,7 @@ effective-context-lab/
 ├── scripts/
 │   ├── run_benchmark.py   # CLI 入口
 │   └── plot_results.py    # 可视化
-├── tests/             # 50 项测试
+├── tests/             # 55 项测试
 ├── data/              # 原始 cells (JSON)
 └── reports/
     ├── FINAL-REPORT.md   # 最终报告
@@ -228,7 +228,7 @@ python3 scripts/run_benchmark.py --task multi_doc_qa    --seq-lens 65536 262144 
 ```bash
 python3 eval/run_cases.py            # 逐条跑题库，末行必须是 20/20 cases passed（退出码 0）
 python3 eval/run_cases.py --selftest # 反证：把 EC-01 的期望改成不可能值，必须变红（19/20，退出码 0）
-make eval                            # 一键重跑：题库 + 既有 50 项 pytest，退出码必须为 0
+make eval                            # 一键重跑：题库 + 既有 55 项 pytest，退出码必须为 0
 ```
 
 `--selftest` 变红是**期望行为**：它证明这套题库不是装饰（对应 AGENTS.md 第 8/21/37 条），因此它自身仍以 0 退出。
