@@ -136,3 +136,87 @@ class TestQuestion:
         cfg = NIAHConfig(seq_len=512, needle_subject="X", needle_value="Y")
         _, needles, _ = generate_needle_in_haystack(cfg)
         assert expected_answer(cfg, needles) == "Y"
+
+
+# --- 干草堆拼接：字符串级回归 + 结构不变量 ------------------------------------
+# 2026-12-04 五问第 1 条把「逐段 split 直到攒够 79 万 token」改成「一次成型」，
+# 生成 1M 探针 213.6ms → 33.8ms（6.3×）。这组测试锁住「文本一个字符都不许变」：
+# 全部 golden 取自改动前的实现（2026-12-04 实测输出），任何拼接口径漂移都会红。
+
+FILLER_VARIANTS = [
+    "The grass is green. The sky is blue. The sun is bright.",
+    "The ocean is deep. The mountains are tall. The rivers flow.",
+    "The forest is dense. The desert is dry. The snow is cold.",
+    "The city is busy. The village is quiet. The farm is green.",
+]
+
+GOLDEN_SINGLE_64 = {
+    0.0: "The The the capital of France is Paris. forest is dense. The desert is dry. "
+         "The snow is cold. The city is busy. The village is quiet. The farm is green. "
+         "The grass is green. The sky is blue. The sun is bright. The ocean is deep. "
+         "The mountains are tall. The rivers flow.",
+    0.5: "The forest is dense. The desert is dry. The snow is cold. The city is busy. "
+         "The village is quiet. The farm is green. The The the capital of France is Paris. "
+         "grass is green. The sky is blue. The sun is bright. The ocean is deep. "
+         "The mountains are tall. The rivers flow.",
+    1.0: "The forest is dense. The desert is dry. The snow is cold. The city is busy. "
+         "The village is quiet. The farm is green. The grass is green. The sky is blue. "
+         "The sun is bright. The ocean is deep. The mountains are tall. The rivers flow. "
+         "The the capital of France is Paris.",
+}
+
+GOLDEN_MULTI2_64 = (
+    "The forest is dense. The desert is dry. The snow is cold. The city is busy. "
+    "The village is quiet. The farm is green. The The the capital of France 1 is Paris. "
+    "The the capital of France 2 is Paris. grass is green. The sky is blue. The sun is bright."
+)
+
+
+def _filler_words(seq_len: int, seed: int, needle_word_count: int) -> list[str]:
+    """独立复算：该配置下干草堆应有的单词序列（定义式，不调用被测实现）。"""
+    target = max(1, int(seq_len / 1.26))
+    remaining = max(0, target - needle_word_count)
+    out: list[str] = []
+    i = 0
+    while len(out) < remaining:
+        out.extend(FILLER_VARIANTS[(seed + i) % len(FILLER_VARIANTS)].split())
+        i += 1
+    return out
+
+
+class TestHaystackAssembly:
+    @pytest.mark.parametrize("pf", [0.0, 0.5, 1.0])
+    def test_golden_single_needle_small(self, pf):
+        # 边界：pf=0 插在第 1 个词后、pf=1 插在末尾（insert_at == 干草堆词数）
+        cfg = NIAHConfig(seq_len=64, position_frac=pf, seed=42)
+        context, needles, actual_len = generate_needle_in_haystack(cfg)
+        assert context == GOLDEN_SINGLE_64[pf]
+        assert actual_len == 54
+        assert len(context.split()) == actual_len
+        assert needles[0].position == {0.0: 1, 0.5: 25, 1.0: 47}[pf]
+
+    def test_golden_multi_needle_two(self):
+        cfg = NIAHConfig(seq_len=64, position_frac=0.5, seed=42, task="multi_needle", num_needles=2)
+        context, needles, actual_len = generate_needle_in_haystack(cfg)
+        assert context == GOLDEN_MULTI2_64
+        assert [n.position for n in needles] == [25, 33]
+        assert actual_len == 52
+
+    def test_words_are_exactly_filler_cycle_plus_needle(self):
+        # seq_len=4096 → 3250 词；干草堆必须是 4 个变体按种子轮转的整周期重复
+        cfg = NIAHConfig(seq_len=4096, position_frac=0.5, seed=7)
+        context, needles, actual_len = generate_needle_in_haystack(cfg)
+        words = context.split()
+        needle_words = "The the capital of France is Paris.".split()
+        at = needles[0].position
+        assert words[at:at + len(needle_words)] == needle_words
+        assert words[:at] + words[at + len(needle_words):] == _filler_words(4096, 7, len(needle_words))
+        assert len(words) == actual_len
+
+    def test_needle_only_when_target_shorter_than_needles(self):
+        # variable_tracking 的 12 条赋值就是针本身；seq_len=64 → 目标 50 词装不下 → 干草堆为空
+        cfg = NIAHConfig(seq_len=64, position_frac=0.5, seed=42, task="variable_tracking")
+        context, needles, actual_len = generate_needle_in_haystack(cfg)
+        assert actual_len == 60
+        assert len(context.split()) == 60
+        assert context.startswith("Variable 4 = 448 (t=1).")
