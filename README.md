@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/aidless/effective-context-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/aidless/effective-context-lab/actions/workflows/ci.yml)
 
-> **English TL;DR**: A measurement lab for the gap between a model's claimed and actually effective context window, using reproducible NIAH probes covering six RULER-style tasks (single/multi-needle retrieval, multi-choice, variable tracking, aggregation, multi-doc QA) against OpenAI-compatible endpoints. Run `python3 scripts/run_benchmark.py`; 44 tests cover probes, scoring, and the runner. On the one model measured (deepseek-v4.1-flash, claimed 1M), all six tasks were fully correct within 1M and no decay was observed — a single-model boundary.
+> **English TL;DR**: A measurement lab for the gap between a model's claimed and actually effective context window, using reproducible NIAH probes covering six RULER-style tasks (single/multi-needle retrieval, multi-choice, variable tracking, aggregation, multi-doc QA) against OpenAI-compatible endpoints. Run `python3 scripts/run_benchmark.py`; 50 tests cover probes, scoring, the runner, and the plotting loader. On the one model measured (deepseek-v4.1-flash, claimed 1M), all six tasks were fully correct within 1M and no decay was observed — a single-model boundary.
 
 > 实测「模型声称的上下文窗口」与「实际有效窗口」的差距，用可复现的 NIAH（Needle In A Haystack）探针。
 
@@ -45,9 +45,11 @@
 | ![变量追踪](reports/figures/heatmap-variable-tracking.png) | ![聚合](reports/figures/heatmap-aggregation.png) |
 | ![多文档问答](reports/figures/heatmap-multi_doc_qa.png) | ![延迟曲线](reports/figures/latency.png) |
 
-> `reports/figures/` 内共 7 张已提交的图。`plot_results.py` 当前有 4 个热力图分支 +
-> 延迟曲线（共 5 张）；聚合与多文档问答两张热力图由同一份数据生成、已随仓库提交，
-> 脚本里的对应生成分支尚未合入（重跑 `plot_results.py` 不会覆盖这两张）。
+> `reports/figures/` 内共 7 张图，全部由 `scripts/plot_results.py` 生成：6 个热力图分支 +
+> 延迟曲线。装载用 `load_merged()`——同一任务分两批跑完时（易变量追踪：22 格在
+> `variable-tracking-20261101-200943.json`、1M 的三格在 `variable-tracking-1m-20261101-215955.json`）
+> 按 `(seq_len, position_frac)` 合并，不再只取文件名最大的那一份；需注意易变量追踪这 25 格
+> 中 1M 三格走的是 `opencode-go` 路由、其余走 `nvidia`，图题已标出两个 provider。
 
 ## 安装与使用
 
@@ -88,8 +90,8 @@ python3 scripts/run_benchmark.py \
 python3 -m pytest tests/ -q
 ```
 
-**44 项测试全绿**（RED→GREEN 纪律：每条断言先注入违规验证能红，再验证合规通过）。
-分文件：test_clients 5 + test_probes 20 + test_runner 6 + test_scoring 13 = 44。
+**50 项测试全绿**（RED→GREEN 纪律：每条断言先注入违规验证能红，再验证合规通过）。
+分文件：test_clients 5 + test_probes 26 + test_runner 6 + test_scoring 13 + test_plot_results 4 = 50。
 
 ### 可视化
 
@@ -97,10 +99,9 @@ python3 -m pytest tests/ -q
 python3 scripts/plot_results.py
 ```
 
-输出：`reports/figures/*.png`（准确率热力图 + 延迟曲线）。当前脚本生成 5 张：
-`heatmap-1m` / `heatmap-multineedle` / `heatmap-multichoice` / `heatmap-variable-tracking` / `latency`；
-聚合与多文档问答的热力图脚本里暂无对应分支，但两张图已从同一份数据生成并随仓库提交
-（见上方「结果可视化」，共 7 张图在 `reports/figures/`）。
+输出：`reports/figures/*.png`，共 7 张，全部由本脚本生成：
+`heatmap-1m` / `heatmap-multineedle` / `heatmap-multichoice` / `heatmap-variable-tracking` /
+`heatmap-aggregation` / `heatmap-multi_doc_qa` / `latency`。
 
 ## 项目结构
 
@@ -114,7 +115,7 @@ effective-context-lab/
 ├── scripts/
 │   ├── run_benchmark.py   # CLI 入口
 │   └── plot_results.py    # 可视化
-├── tests/             # 44 项测试
+├── tests/             # 50 项测试
 ├── data/              # 原始 cells (JSON)
 └── reports/
     ├── FINAL-REPORT.md   # 最终报告
@@ -227,7 +228,7 @@ python3 scripts/run_benchmark.py --task multi_doc_qa    --seq-lens 65536 262144 
 ```bash
 python3 eval/run_cases.py            # 逐条跑题库，末行必须是 20/20 cases passed（退出码 0）
 python3 eval/run_cases.py --selftest # 反证：把 EC-01 的期望改成不可能值，必须变红（19/20，退出码 0）
-make eval                            # 一键重跑：题库 + 既有 44 项 pytest，退出码必须为 0
+make eval                            # 一键重跑：题库 + 既有 50 项 pytest，退出码必须为 0
 ```
 
 `--selftest` 变红是**期望行为**：它证明这套题库不是装饰（对应 AGENTS.md 第 8/21/37 条），因此它自身仍以 0 退出。
