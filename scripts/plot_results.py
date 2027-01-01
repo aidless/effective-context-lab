@@ -2,12 +2,17 @@
 import json
 import glob
 import os
+import pathlib
 import statistics
+import sys
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from effective_context_lab.probes import NIAHConfig  # noqa: E402  标题里的规模取自库默认值
 
 # 中文字体设置 (Noto Sans CJK SC)
 plt.rcParams["font.sans-serif"] = ["Noto Sans CJK SC", "DejaVu Sans"]
@@ -21,6 +26,29 @@ def load_latest(pattern):
         return None
     with open(files[-1]) as f:
         return json.load(f)
+
+
+def load_merged(pattern):
+    """合并所有匹配文件的格子，按 (seq_len, position_frac) 去重，后文件覆盖前文件。
+
+    单个任务常常分两批跑完 (易变量追踪: 22 格在 200943、1M 的 3 格在 215955)，
+    只取 `sorted(glob)[-1]` 会让先跑的那批格子永远不进图——字典序里
+    `variable-tracking-1m-...` 排在 `variable-tracking-2...` 之前，选中的反而是旧文件。
+    """
+    files = sorted(glob.glob(pattern))
+    if not files:
+        return None
+    merged = {}
+    models = set()
+    for path in files:
+        with open(path) as f:
+            data = json.load(f)
+        models.add(str(data.get("model")))
+        for row in get_results(data):
+            merged[(row["seq_len"], round(float(row["position_frac"]), 9))] = row
+    if len(models) > 1:
+        print(f"警告: {pattern} 匹配到多个 model {sorted(models)}，已按文件序覆盖，请人工确认")
+    return {"results": list(merged.values()), "model": ",".join(sorted(models)), "files": files}
 
 
 def get_results(data):
@@ -104,40 +132,46 @@ def plot_latency(data, title, outfile):
     print(f"已存 {outfile}")
 
 
+# 图 → (数据 pattern, 标题, 输出文件, seq 轴)；热力图统一 5 个针位置，单独处理的只有延迟曲线。
+# 表里一行一个，去掉 6 段几乎一样的 if 块；新增任务 = 加一行。
+FIVE_POS = [0.0, 0.25, 0.5, 0.75, 1.0]
+FIVE_LENS = [4096, 65536, 262144, 524288, 1000000]
+FOUR_LENS = [65536, 262144, 524288, 1000000]
+
+# 聚合的 n_facts 与 probes.py:178 同一口径 (max(3, min(10, num_variables*2)))
+N_FACTS = max(3, min(10, NIAHConfig().num_variables * 2))
+
+HEATMAPS = [
+    ("data/1m-full-matrix-*.json", "1M 完整矩阵准确率 (单针 NIAH)",
+     "heatmap-1m.png", FIVE_LENS, ""),
+    ("data/multi-needle-2-*.json", "多针检索准确率 (2 针)",
+     "heatmap-multineedle.png", FOUR_LENS, ""),
+    ("data/multi-choice-*.json", "多项选择准确率",
+     "heatmap-multichoice.png", FIVE_LENS, ""),
+    # 易变量追踪 25 格里 22 格走 nvidia 路由、1M 三格走 opencode-go：图题写清，别让人当成同一条路由
+    ("data/variable-tracking-*.json", "变量追踪准确率 (带时间戳)",
+     "heatmap-variable-tracking.png", FIVE_LENS, "providers"),
+    ("data/aggregation-*.json", f"聚合准确率 (sum of {N_FACTS} items)",
+     "heatmap-aggregation.png", FOUR_LENS, ""),
+    ("data/multi-doc-qa-*.json", f"多文档问答准确率 (doc {NIAHConfig().num_docs} fact 1)",
+     "heatmap-multi_doc_qa.png", FOUR_LENS, ""),
+]
+
+
 def main():
     outdir = "reports/figures"
     os.makedirs(outdir, exist_ok=True)
 
-    # 1M 完整矩阵热力图
-    d = load_latest("data/1m-full-matrix-*.json")
-    if d:
-        plot_heatmap(d, "1M 完整矩阵准确率 (单针 NIAH)", f"{outdir}/heatmap-1m.png",
-                     [4096, 65536, 262144, 524288, 1000000],
-                     [0.0, 0.25, 0.5, 0.75, 1.0])
+    for pattern, title, fname, seqs, annotation in HEATMAPS:
+        d = load_merged(pattern)
+        if not d:
+            print(f"跳过 {fname}: 没有匹配 {pattern} 的数据")
+            continue
+        if annotation == "providers" and "," in d["model"]:
+            title += " [providers: " + d["model"].replace(",", " + ") + "]"
+        plot_heatmap(d, title, f"{outdir}/{fname}", seqs, FIVE_POS)
 
-    # 多针检索热力图
-    d = load_latest("data/multi-needle-2-*.json")
-    if d:
-        plot_heatmap(d, "多针检索准确率 (2 针)", f"{outdir}/heatmap-multineedle.png",
-                     [65536, 262144, 524288, 1000000],
-                     [0.0, 0.25, 0.5, 0.75, 1.0])
-
-    # 多项选择热力图
-    d = load_latest("data/multi-choice-*.json")
-    if d:
-        plot_heatmap(d, "多项选择准确率", f"{outdir}/heatmap-multichoice.png",
-                     [4096, 65536, 262144, 524288, 1000000],
-                     [0.0, 0.25, 0.5, 0.75, 1.0])
-
-    # 变量追踪热力图
-    d = load_latest("data/variable-tracking-*.json")
-    if d:
-        plot_heatmap(d, "变量追踪准确率 (带时间戳)", f"{outdir}/heatmap-variable-tracking.png",
-                     [4096, 65536, 262144, 524288, 1000000],
-                     [0.0, 0.25, 0.5, 0.75, 1.0])
-
-    # 延迟曲线 (单针)
-    d = load_latest("data/1m-full-matrix-*.json")
+    d = load_merged("data/1m-full-matrix-*.json")
     if d:
         plot_latency(d, "延迟 vs 上下文长度 (单针)", f"{outdir}/latency.png")
 
