@@ -11,6 +11,8 @@ RULER 惯例用 exact_match 或 multi_choice_accuracy; F1 用于容忍
 
 from __future__ import annotations
 
+from collections import Counter
+
 
 def _normalize(text: str) -> str:
     """归一化: 小写、去标点、合并空白."""
@@ -29,25 +31,15 @@ def exact_match(prediction: str, expected: str) -> float:
 def f1_score(prediction: str, expected: str) -> float:
     """token 级 F1 (精确率/召回率的调和平均).
 
-    用于部分召回: 预测包含期望的一部分时给部分分。
+    用于部分召回，每个 token 的命中次数取预测与期望中出现次数的较小值。
     """
     pred_tokens = _normalize(prediction).split()
     exp_tokens = _normalize(expected).split()
-    if not exp_tokens:
-        return 0.0
-    if not pred_tokens:
+    if not pred_tokens or not exp_tokens:
         return 0.0
 
-    common = 0
-    for t in exp_tokens:
-        if t in pred_tokens:
-            common += 1
-
-    precision = common / len(pred_tokens) if pred_tokens else 0.0
-    recall = common / len(exp_tokens) if exp_tokens else 0.0
-    if precision + recall == 0:
-        return 0.0
-    return 2 * precision * recall / (precision + recall)
+    common = sum((Counter(pred_tokens) & Counter(exp_tokens)).values())
+    return 2 * common / (len(pred_tokens) + len(exp_tokens))
 
 
 def multi_choice_accuracy(prediction: str, expected: str, options: list[str] | None = None) -> float:
