@@ -103,3 +103,23 @@ class TestRunBenchmark:
         import json as jsonlib
         parsed = jsonlib.loads(result.to_json())
         assert parsed["claimed_context"] == 131072
+
+
+class TestCellTokenAudit:
+    """每个格子的实测输入 token 数必须落盘 (2026-12-04 五问第 3 条)。
+
+    `data/1m-full-matrix-*.json` 的 cell 里没有 prompt_tokens，只有标称 seq_len，
+    于是「这个格子真的发了 1M token 吗」只能靠信生成器。落盘这一列后才能复算。
+    """
+
+    def test_cell_records_prompt_tokens(self):
+        client = make_mock()
+        cfg = BenchmarkConfig(seq_lens=[2048], position_fracs=[0.0], repeats=2,
+                              task="single_needle")
+        result = run_benchmark(client, cfg, progress=False)
+        cell = result.to_dict()["cells"][0]
+        assert cell["n_cases"] == 2
+        assert cell["prompt_tokens"] > 0
+        # 两次重复的实测值都要留下, 均值才可复算
+        assert len(result.cells[0].prompt_tokens) == 2
+        assert cell["prompt_tokens"] == round(sum(result.cells[0].prompt_tokens) / 2)

@@ -63,6 +63,12 @@ class CellResult:
     accuracy: float
     n_cases: int
     latencies_ms: list[float] = field(default_factory=list)
+    prompt_tokens: list[int] = field(default_factory=list)
+    """每次重复实测到的输入 token 数（provider 不返回 usage 时是生成器的词数近似）。
+
+    落盘它才能回答「这个 1M 格子真的发了 1M token 吗」——`data/1m-full-matrix-*.json`
+    就没有这一列，只能靠标称 seq_len。
+    """
 
 
 @dataclass
@@ -130,6 +136,8 @@ class BenchmarkResult:
                     "accuracy": c.accuracy,
                     "n_cases": c.n_cases,
                     "avg_latency_ms": (sum(c.latencies_ms) / len(c.latencies_ms)) if c.latencies_ms else 0.0,
+                    "prompt_tokens": (round(sum(c.prompt_tokens) / len(c.prompt_tokens))
+                                      if c.prompt_tokens else 0),
                 }
                 for c in self.cells
             ],
@@ -218,6 +226,7 @@ def run_benchmark(
             for density in config.densities:
                 scores: list[float] = []
                 latencies: list[float] = []
+                token_counts: list[int] = []
                 for _ in range(config.repeats):
                     niah_cfg = NIAHConfig(
                         seq_len=seq_len,
@@ -230,6 +239,7 @@ def run_benchmark(
                     r = run_probe(client, niah_cfg, system_prompt=config.system_prompt)
                     scores.append(r["score"])
                     latencies.append(r["latency_ms"])
+                    token_counts.append(int(r.get("prompt_tokens") or 0))
                     done += 1
                     if progress:
                         print(f"  [{done}/{total}] seq={seq_len} pos={position_frac} dens={density} score={r['score']:.2f}", flush=True)
@@ -243,6 +253,7 @@ def run_benchmark(
                         accuracy=accuracy,
                         n_cases=len(scores),
                         latencies_ms=latencies,
+                        prompt_tokens=token_counts,
                     )
                 )
 

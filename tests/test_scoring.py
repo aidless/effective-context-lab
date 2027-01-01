@@ -34,6 +34,18 @@ class TestF1:
     def test_f1_zero(self):
         assert f1_score("Berlin", "Paris") == 0.0
 
+    def test_f1_repeated_token_is_symmetric(self):
+        assert f1_score("red", "red red") == 2 / 3
+        assert f1_score("red red", "red") == 2 / 3
+
+    def test_f1_counts_each_shared_occurrence(self):
+        assert f1_score("RED, red blue", "red red red") == 2 / 3
+
+    def test_f1_empty_after_normalization(self):
+        assert f1_score("", "red") == 0.0
+        assert f1_score("red", "?!") == 0.0
+        assert f1_score("", "") == 0.0
+
 
 class TestMultiChoice:
     def test_choice_correct(self):
