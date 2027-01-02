@@ -56,7 +56,7 @@ This is not A yet:
 No API key. From a fresh clone:
 
 ```bash
-python3 -m pip install pytest
+python3 -m pip install -r requirements.txt
 python3 -m pytest tests/ -q
 python3 scripts/check_claims.py
 python3 scripts/run_benchmark.py --client mock --oracle --seq-lens 128 --positions 0.0 --repeats 1 --task single_needle
@@ -64,7 +64,7 @@ python3 scripts/run_benchmark.py --client mock --oracle --seq-lens 128 --positio
 
 The mock command prints `FIXTURE` and writes under `artifacts/offline/`, not `data/`. `--oracle` returns the probe's expected answer so the pipeline can score a hit. Omit `--oracle` and the mock answers "I don't know" (score 0). Neither result is a measurement.
 
-`matplotlib` and `numpy` in `requirements.txt` are only for `scripts/plot_results.py`. CI installs pytest and does not regenerate `reports/figures/`. Those PNGs are earlier artifacts.
+CI installs the test and plotting dependencies from `requirements.txt` because the plot-loading tests import `matplotlib` and `numpy`. It does not regenerate the archived figures.
 
 ## Live path
 

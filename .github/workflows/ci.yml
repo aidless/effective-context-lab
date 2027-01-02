@@ -33,7 +33,7 @@ jobs:
       - name: Install offline test dependency
         run: |
           python -m pip install --upgrade pip
-          pip install pytest
+          python -m pip install -r requirements.txt
 
       # Offline only. Live endpoint runs are not part of this workflow.
       - name: Run unit tests
