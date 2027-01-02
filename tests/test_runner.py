@@ -114,12 +114,22 @@ class TestCellTokenAudit:
 
     def test_cell_records_prompt_tokens(self):
         client = make_mock()
+        # The plain mock reports no API usage. Exercise two explicit readings
+        # here so prompt length cannot be mistaken for a provider token count.
+        readings = iter((101, 105))
+        original = client.complete_full
+
+        def with_usage(*args, **kwargs):
+            return {**original(*args, **kwargs), "prompt_tokens": next(readings)}
+
+        client.complete_full = with_usage
         cfg = BenchmarkConfig(seq_lens=[2048], position_fracs=[0.0], repeats=2,
                               task="single_needle")
         result = run_benchmark(client, cfg, progress=False)
         cell = result.to_dict()["cells"][0]
         assert cell["n_cases"] == 2
-        assert cell["prompt_tokens"] > 0
+        assert result.cells[0].prompt_tokens == [101, 105]
+        assert cell["prompt_tokens"] == 103
         # 两次重复的实测值都要留下, 均值才可复算
         assert len(result.cells[0].prompt_tokens) == 2
         assert cell["prompt_tokens"] == round(sum(result.cells[0].prompt_tokens) / 2)

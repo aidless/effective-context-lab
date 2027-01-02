@@ -48,7 +48,7 @@ scoring 80）；tests 500；scripts 376（plot 194 + run_benchmark 182）；eval
 「删一半」= 要在包内砍掉 **471 行**。
 
 **覆盖率（先证明哪些行是活的）**：仓库根名含字面反斜杠，直接跑
-`pytest --cov` 会报 `No source for code: '/home/liuzewen/F:/deepseek/...'`（coverage 把 `\` 当分隔符）；
+`pytest --cov` 会报 `No source for code: '<checkout>/...'`（coverage 把 `\` 当分隔符）；
 把包与测试复制到 `/tmp/fq/cov` 后测得：
 
 ```
