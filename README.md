@@ -6,7 +6,7 @@ STATUS: WORK-IN-PROGRESS — not A yet.
 
 Package version: 0.1.0
 
-Offline test functions: 60
+Offline test functions: 72
 
 ## Problem
 
@@ -131,7 +131,7 @@ Findings derived from the table above:
 effective_context_lab/   probes, scoring, OpenAI-compatible client, MockClient, runner
 scripts/run_benchmark.py live endpoint (--client openai) or offline fixture (--client mock)
 scripts/check_claims.py  README drift gate, no network
-scripts/plot_results.py  optional figures; variable-tracking input is data/variable-tracking-20*.json
+scripts/plot_results.py  optional figures; variable-tracking merges data/variable-tracking-*.json and labels both providers
 tests/                   offline tests
 data/                    committed JSON, including superseded runs
 reports/                 earlier writeups; the claims block is the checked tally
@@ -144,3 +144,5 @@ paper/main.pdf           earlier compile, not regenerated
 MIT. See `LICENSE`.
 
 RULER v1 is arXiv:2404.06654. This repo does not contain a RULER v2 arXiv id.
+
+[Earlier technical notes and dated results](https://github.com/aidless/effective-context-lab/blob/2df938db4f84093d58690e366ee7135e7ba5de87/README.md)

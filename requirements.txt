@@ -1,6 +1,8 @@
 # effective-context-lab — runtime + test dependencies
 # The effective_context_lab package itself is stdlib-only (urllib.request for the
 # OpenAI-compatible client). These are needed by the scripts and the test suite.
-matplotlib>=3.7
-numpy>=1.24
-pytest>=7.4
+matplotlib>=3.7; python_version < "3.11"
+matplotlib>=3.11.2; python_version >= "3.11"
+numpy>=1.24; python_version < "3.12"
+numpy>=2.5.5; python_version >= "3.12"
+pytest>=9.2.0
